@@ -1,11 +1,18 @@
 ---
 name: recon
-description: Run full recon pipeline on a target — subdomain enum (Chaos API + subfinder), live host discovery (dnsx + httpx), URL crawl (katana + waybackurls + gau), gf pattern classification, nuclei scan. Outputs to recon/<target>/ directory. Usage: /recon target.com
+description: MASTER recon orchestrator. Maps the entire attack surface of a target (subdomains, live hosts, tech/WAF fingerprint, URLs, params, APIs, secrets, subdomain takeover, DNS/TLS, nuclei) and consolidates everything into ONE ranked master map — recon/<target>/ATTACK_SURFACE.md — with a per-endpoint Hunt Plan (weighted P1/P2/Kill + the exact hunt-* skill to run) that drives /hunt, /surface and /chain. Usage: /recon target.com
 ---
 
-# /recon
+# /recon — the master map
 
-Run the full recon pipeline on a target and produce a prioritized attack surface.
+Recon is the **source of truth** for a target. Every other command reads what recon produces:
+
+```
+/recon  ──writes──▶  recon/<target>/ATTACK_SURFACE.md   ◀──reads──  /hunt  /surface  /chain  /autopilot
+         (map everything)        (the master map)                  (hunt the ranked plan)
+```
+
+The job of `/recon` is not just to collect — it is to **map everything into one ranked plan** so hunting is directed, not random. The deliverable is `ATTACK_SURFACE.md`: a consolidated catalog + a **Hunt Plan** that says, per endpoint, *what to test, why it ranks where it does, and which `hunt-*` skill to run.*
 
 ## What This Does
 
@@ -14,7 +21,11 @@ Run the full recon pipeline on a target and produce a prioritized attack surface
 3. Crawls URLs (katana deep crawl + waybackurls + gau historical)
 4. Classifies URLs by bug class (gf patterns)
 5. Runs nuclei for known CVEs and misconfigs
-6. Outputs prioritized attack surface summary
+6. Scans JS for secrets
+7. Checks subdomain takeover + DNS/TLS hygiene
+8. **Fingerprints every live host** (tech / framework / WAF / identity fabric)
+9. **Consolidates all of the above into the master map** `ATTACK_SURFACE.md`
+10. **Ranks the surface into a Hunt Plan** (weighted P1/P2/Kill, each item routed to a `hunt-*` skill) via the `recon-ranker` agent
 
 ## Usage
 
@@ -250,57 +261,86 @@ HSTS=$(curl -sI "https://$TARGET/" | grep -i "strict-transport-security")
 echo "[+] DNS/TLS issues: $(wc -l < recon/$TARGET/dns-issues.txt 2>/dev/null || echo 0)"
 ```
 
+### Step 10: Fingerprint Every Live Host (tech / framework / WAF / identity)
+
+The Hunt Plan routes each host to a `hunt-*` skill based on its stack. Fingerprint **every** live host — follow redirects (`-L`), because identity/CDN signals (`login.microsoftonline.com`, `okta`, WAF banners) often sit behind a 30x — and pull body markers, not just headers.
+
+```bash
+: > recon/$TARGET/fingerprint.txt
+HOSTS=$(awk '{print $1}' recon/$TARGET/live-hosts.txt 2>/dev/null); [ -z "$HOSTS" ] && HOSTS="https://$TARGET"
+for H in $HOSTS; do
+  echo "=== $H ===" >> recon/$TARGET/fingerprint.txt
+  curl --max-time 30 --connect-timeout 10 -sSL -D - -o /tmp/fp_body "$H" 2>/dev/null | tr -d '\r' \
+    | grep -iE "^(server|x-powered-by|via|cf-ray|x-amz|x-azure|set-cookie|www-authenticate|location):" >> recon/$TARGET/fingerprint.txt
+  grep -aoE '__NEXT_DATA__|/_next/|VIEWSTATE|rO0[AB]|laravel_session|Ignition|Telescope|Whitelabel|/actuator|application/grpc|socket\.io|swagger|\.js\.map|wp-content|Drupal|okta|auth0|login\.microsoftonline\.com' \
+    /tmp/fp_body 2>/dev/null | sort -u >> recon/$TARGET/fingerprint.txt
+done
+rm -f /tmp/fp_body
+echo "[+] Fingerprinted $(echo "$HOSTS" | wc -w) host(s) -> recon/$TARGET/fingerprint.txt"
+```
+
+### Step 11: Consolidate Into the Master Map (ATTACK_SURFACE.md)
+
+This is the point of `/recon`. Invoke the **`recon-ranker`** agent to read every file in `recon/$TARGET/` and the target's hunt memory, then write the single authoritative master map:
+
+```
+recon/<target>/ATTACK_SURFACE.md
+```
+
+The agent produces:
+1. **Executive summary** — tech stack, immediate risks, one-line verdict.
+2. **Host & tech matrix** — each live host with status/title/tech/WAF/identity fabric (from `fingerprint.txt`).
+3. **Surface catalog** — every bug-class candidate file summarized (count + top entries): IDOR, SSRF, XSS, SQLi, LFI, RCE, SSTI, redirect, CORS, host-header, upload, API, auth, admin panels.
+4. **Automated findings** — nuclei (by severity), JS secrets, subdomain takeover, DNS/TLS issues, source leaks.
+5. **HUNT PLAN** — the ranked kill-list. Each entry carries: `endpoint/host · signal · weighted score · hunt-* skill · suggested first move`. Ordered **P1 (start here) → P2 → Kill list (skip)**.
+6. **Memory cross-ref** — patterns from same-tech targets, endpoints already tested.
+
+Run it:
+
+```
+Use the recon-ranker agent on recon/<target>/ to generate recon/<target>/ATTACK_SURFACE.md
+```
+
+`recon-ranker` scores with the weighted model (RCE path 10 · SSRF→IMDS 9 · no-auth 8 · brute-force surface 7 · data value 6 · short chain 5 · email leak 4 · super-admin 3) and routes each item to a skill using the hunt-dispatch signal table. **Single-vector exploitation outranks any multi-step chain.**
+
 ## Output
 
-After running, you will have in `recon/<target>/`:
+After running, `recon/<target>/` contains the raw layers **and** the master map that ties them together:
+
 ```
-subdomains.txt              # All discovered subdomains
-in-scope-subs.txt           # Subdomains confirmed in scope
-live-hosts.txt              # Live hosts with status/title/tech
-urls.txt                    # All crawled URLs
+★ ATTACK_SURFACE.md          # THE MASTER MAP — catalog + ranked Hunt Plan. Read this first.
+
+subdomains.txt               # All discovered subdomains
+live-hosts.txt               # Live hosts with status/title/tech
+fingerprint.txt              # Per-host tech / framework / WAF / identity signals
+urls.txt                     # All crawled URLs
 
 # Classified attack surface:
-idor-candidates.txt         # URLs with ID parameters
-ssrf-candidates.txt         # URLs with URL/host parameters
-xss-candidates.txt          # URLs with reflection candidates
-sqli-candidates.txt         # URLs with SQL-injectable params
-lfi-candidates.txt          # URLs with file-include params
-rce-candidates.txt          # URLs with exec/cmd params
-ssti-candidates.txt         # URLs with template params
-redirect-candidates.txt     # URLs with redirect params
-cors-jsonp-candidates.txt   # JSONP/callback endpoints
-host-header-candidates.txt  # Password reset / recovery endpoints
-upload-candidates.txt       # File upload endpoints
-interesting-candidates.txt  # Other interesting params
-api-endpoints.txt           # API-specific paths
-auth-endpoints.txt          # Login/OAuth/SSO endpoints
-admin-panels.txt            # Accessible admin panels
+idor-candidates.txt  ssrf-candidates.txt  xss-candidates.txt  sqli-candidates.txt
+lfi-candidates.txt   rce-candidates.txt   ssti-candidates.txt redirect-candidates.txt
+cors-jsonp-candidates.txt    host-header-candidates.txt       upload-candidates.txt
+interesting-candidates.txt   api-endpoints.txt  auth-endpoints.txt  admin-panels.txt
 
 # Automated findings:
-nuclei.txt                  # All nuclei findings
-nuclei-cves.txt             # CVE-specific findings
-nuclei-misconfig.txt        # Misconfiguration findings
-nuclei-exposed.txt          # Exposed panels/services
-js-secrets.txt              # Potential secrets in JS files
-trufflehog-js.txt           # trufflehog JS scan results
-secretfinder.txt            # SecretFinder scan results
-subzy.txt                   # Subdomain takeover candidates
+nuclei.txt  nuclei-cves.txt  nuclei-misconfig.txt  nuclei-exposed.txt
+js-secrets.txt  trufflehog-js.txt  secretfinder.txt  subzy.txt
+source-leaks.txt  spf.txt  dmarc.txt  dns-issues.txt  axfr.txt
 ```
 
 ## What to Do Next
 
-1. Review `live-hosts.txt` — open interesting ones in browser
-2. Check `nuclei.txt` — any high/critical findings?
-3. Review `api-endpoints.txt` — start IDOR testing
-4. Check for admin panels: grep live-hosts for `/admin`, `/jenkins`, `/grafana`
-5. Run `/hunt target.com` to start active vulnerability testing
+**Open `recon/<target>/ATTACK_SURFACE.md` — it is the plan.** Then:
+
+1. `/surface target.com` — re-rank / refresh the Hunt Plan (re-runs recon-ranker over cached data + memory).
+2. `/hunt target.com` — hunt executes the Hunt Plan top-down: each P1 item already names the `hunt-*` skill and first move.
+3. `/chain` — when a finding lands, check the map for an A→B combination to raise severity.
+4. `/autopilot target.com` — run the whole loop (recon → map → hunt → validate) hands-off.
 
 ## 5-Minute Rule
 
-If after running this pipeline:
-- All hosts return 403 or static pages
-- No API endpoints visible
-- No interesting parameters in URLs
-- nuclei returns 0 medium/high findings
+If the master map comes back with:
+- All hosts 403 / static, no interesting params, no API endpoints
+- nuclei 0 medium/high, no source leaks, no takeover
+- Hunt Plan P1 list empty
 
 **→ Move on to a different target.**

@@ -40,10 +40,10 @@ That's it — the 14 commands and 348 skills are now available everywhere you ru
 
 | Command | What it does |
 |---|---|
-| `/hunt` | Active vulnerability hunting. Two-track dispatcher — Red Team vs WAPT — hands off to the `hunt-*` skills. |
-| `/recon` | Full recon pipeline: subdomain enum → live hosts → URL crawl → `gf` classification → nuclei → JS secrets → takeover. |
-| `/surface` | Ranked attack surface from recon output + hunt memory (P1/P2/Kill list). |
-| `/autopilot` | Autonomous loop: scope → recon → rank → hunt → validate. |
+| `/recon` | **The master.** Maps the whole attack surface (subdomains → live hosts → crawl → `gf` classify → nuclei → JS secrets → takeover → DNS/TLS → per-host fingerprint) and consolidates it into one ranked map: `recon/<target>/ATTACK_SURFACE.md` with a per-endpoint **Hunt Plan**. |
+| `/hunt` | Executes the master map's Hunt Plan top-down. Two-track dispatcher — Red Team vs WAPT — loads the `hunt-*` skill each P1 item names. |
+| `/surface` | View / refresh the master map's Hunt Plan (re-runs `recon-ranker` over cached recon + memory). P1 / P2 / Kill list. |
+| `/autopilot` | Autonomous loop: scope → recon → **map** → hunt → validate. |
 | `/chain` | Build an exploit chain — given bug A, find B/C to combine for higher severity. |
 | `/triage` | Quick 7-Question Gate on a finding before you write it up. |
 | `/validate` | Full validation — 7-Question Gate + 4-gate checklist. Kills weak findings. |
@@ -69,9 +69,33 @@ Curated from my local library — the offensive set only (detection, forensics, 
 | recon / OSINT | 22 | Subdomain/vhost/ASN enum, OSINT, source-leak & secret hunting, visual recon. |
 | other named | 97 | Named chains & tools — `web3-audit`, `jwt-attack`, `okta-attack`, `wordpress-*`, C2 (Sliver/Havoc), `reverse-engineer-anything`, and more. |
 
+### Agent
+
+`recon-ranker` (`agents/recon-ranker.md`) — reads everything in `recon/<target>/` + hunt memory, scores the surface with the weighted model (RCE 10 · SSRF→IMDS 9 · no-auth 8 · brute 7 · data 6 · short-chain 5 · email 4 · super-admin 3), routes each item to a `hunt-*` skill, and writes the master map. Invoked by `/recon`, `/surface`, `/autopilot`.
+
 ### Recon pipeline script
 
 `scripts/hunt.sh` — standalone recon driver used by `/recon` and `/autopilot`.
+
+---
+
+## Recon is the master
+
+Recon is the source of truth. It maps everything into one ranked plan so hunting is directed, not random:
+
+```
+/recon target.com
+   │  enumerate · probe · crawl · classify · nuclei · secrets · takeover · fingerprint
+   ▼
+recon/target.com/ATTACK_SURFACE.md   ◀── the master map ──┐
+   │  exec summary · host+tech matrix · surface catalog    │ /surface  (refresh / re-rank)
+   │  automated findings · HUNT PLAN (P1/P2/Kill)           │ /chain    (A→B from the map)
+   ▼                                                        │ /autopilot
+/hunt target.com   ── hunts the Hunt Plan top-down ─────────┘
+   each P1 item already says: endpoint · signal · score · which hunt-* skill · first move
+```
+
+The Hunt Plan is authoritative for **where** to hunt; `/hunt`'s mode (Red Team vs WAPT) decides **how**; the `hunt-*` skills decide the probes. No map → run `/recon` first.
 
 ---
 
@@ -112,6 +136,8 @@ bugbounty-arsenal/
 │   ├── plugin.json         # plugin manifest
 │   └── marketplace.json    # marketplace entry (source: "./")
 ├── commands/               # 14 slash commands
+├── agents/
+│   └── recon-ranker.md     # builds the master map (ATTACK_SURFACE.md)
 ├── skills/                 # 348 offensive skills (each a dir with SKILL.md)
 ├── scripts/
 │   └── hunt.sh             # recon pipeline driver

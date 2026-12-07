@@ -1,18 +1,20 @@
 ---
 name: surface
-description: Show ranked attack surface for a target based on recon output + hunt memory. Invokes recon-ranker agent. Usage: /surface target.com
+description: View / refresh the master map's Hunt Plan for a target. Reads recon/<target>/ATTACK_SURFACE.md produced by /recon; re-runs the recon-ranker agent over cached recon + hunt memory to re-rank. Usage: /surface target.com
 ---
 
 # /surface
 
-View the prioritized attack surface for a target.
+View (and refresh) the prioritized Hunt Plan from the master map — `recon/<target>/ATTACK_SURFACE.md`. `/surface` is the read/re-rank view; `/recon` is what builds the map in the first place.
 
 ## What This Does
 
-1. Reads cached recon output from `recon/<target>/`
-2. Reads hunt memory for patterns and previously tested endpoints
-3. Invokes the `recon-ranker` agent to produce a prioritized ranking
-4. Outputs P1 (start here), P2 (after P1), and Kill List (skip)
+1. Reads the master map `recon/<target>/ATTACK_SURFACE.md` if it exists.
+2. Re-invokes the `recon-ranker` agent over cached `recon/<target>/` output + hunt memory to refresh the ranking (new memory, re-scored P1/P2, endpoints marked tested).
+3. Writes the refreshed map back to `recon/<target>/ATTACK_SURFACE.md`.
+4. Prints the Hunt Plan: P1 (start here), P2 (after P1), and Kill List (skip).
+
+If `ATTACK_SURFACE.md` is missing but raw `recon/<target>/` data exists, it builds the map from scratch (same as `/recon` step 11). If there is no recon data at all, it prompts you to run `/recon` first.
 
 ## Usage
 

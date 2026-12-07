@@ -20,6 +20,15 @@ targets.txt              multi-target — mode question once, applied per line
 
 wildcard handler: if `$TARGET` begins with `*.`, strip prefix and invoke `/recon <base>` before continuing.
 
+### load the master map first
+
+before dispatching, read the master map `recon/<target>/ATTACK_SURFACE.md` — it is the plan `/recon` built.
+
+- **map exists** → load its **Hunt Plan**. the P1 list already names, per endpoint, the signal, the `hunt-*` skill, and the first move. hunt it **top-down** (P1 before P2, skip the Kill list). the map's host/tech matrix is your fingerprint — hunt-dispatch refines it, it does not start from zero.
+- **map missing** → run `/recon <target>` first (or `/surface <target>` if raw recon data exists but the map was never built). do not hunt a target with no map; that is the untargeted hunting this workflow exists to avoid.
+
+the master map is authoritative for *where* to hunt. the mode dispatcher below decides *how* (red team vs WAPT); the skills decide the probes.
+
 ## step 1 — mode dispatcher
 
 skipped if `--vuln-class` is set.
@@ -80,7 +89,7 @@ session end              →  /remember  (silent)
 
 ## step 4 — active testing
 
-hand off to the loaded `hunt-*` skills. each skill has its own probes, payloads, validation. do not duplicate that logic here. on every confirmed finding, invoke `/chain` to check the A→B signal table.
+work the master map's **Hunt Plan top-down**: take the next P1 item, load the `hunt-*` skill it names, and run that skill against the endpoint it points at. finish P1 before P2; never touch the Kill list. each skill owns its probes, payloads, and validation — do not duplicate that logic here. mark items tested in hunt memory as you go so `/surface` can re-rank what remains. on every confirmed finding, invoke `/chain` to check the A→B signal table.
 
 ## modes
 
