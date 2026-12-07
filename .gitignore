@@ -1,0 +1,16 @@
+# Engagement data — NEVER commit client/target data or credentials
+targets/
+recon/
+loot/
+*.session
+SESSION.md
+*.creds
+.env
+
+# Noise
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc

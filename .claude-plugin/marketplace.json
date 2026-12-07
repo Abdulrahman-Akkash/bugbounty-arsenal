@@ -1,0 +1,16 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "bugbounty-arsenal",
+  "description": "Abdulrahman's offensive bug-bounty arsenal for Claude Code — workflow commands, a recon pipeline, and 348 offensive security skills.",
+  "owner": {
+    "name": "Abdulrahman Akkash"
+  },
+  "plugins": [
+    {
+      "name": "bugbounty-arsenal",
+      "description": "Offensive bug-bounty & pentest toolkit: 14 commands, a recon pipeline script, and 348 offensive skills (OWASP web, API, mobile, cloud, AD, web3, recon/OSINT, red-team).",
+      "category": "security",
+      "source": "./"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "_comment": "OPTIONAL. The 'rea' reverse-engineering MCP server (binary / mobile / firmware targets). It is NOT bundled or auto-loaded, because its paths are machine-specific. To enable it: install the npm package `rea-agents` globally, fill in the three paths below, and copy this block into a .mcp.json at the plugin/project root (or add it with `claude mcp add`). Requires Node.js, a JDK 21+, and a Ghidra install.",
+  "mcpServers": {
+    "rea": {
+      "command": "node",
+      "args": [
+        "<ABSOLUTE_PATH>/node_modules/rea-agents/scripts/rea.mjs",
+        "mcp"
+      ],
+      "env": {
+        "GHIDRA_INSTALL_DIR": "<ABSOLUTE_PATH>/ghidra_x.y.z_PUBLIC",
+        "JAVA_HOME": "<ABSOLUTE_PATH>/jdk-21"
+      }
+    }
+  }
+}

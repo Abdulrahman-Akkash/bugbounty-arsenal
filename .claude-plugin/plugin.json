@@ -1,0 +1,23 @@
+{
+  "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
+  "name": "bugbounty-arsenal",
+  "version": "1.0.0",
+  "description": "Offensive bug-bounty & web/app/cloud pentest toolkit for Claude Code: 14 workflow commands (hunt, recon, chain, surface, validate, report, triage, autopilot, web3-audit...), a full recon pipeline script, and 348 offensive skills spanning OWASP web, API, mobile, cloud, Active Directory, web3, and recon/OSINT.",
+  "author": {
+    "name": "Abdulrahman Akkash"
+  },
+  "homepage": "https://github.com/Abdulrahman-Akkash/bugbounty-arsenal",
+  "keywords": [
+    "bug-bounty",
+    "security",
+    "pentest",
+    "offensive-security",
+    "owasp",
+    "recon",
+    "osint",
+    "web-security",
+    "api-security",
+    "red-team"
+  ],
+  "license": "MIT"
+}
