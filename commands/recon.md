@@ -42,6 +42,24 @@ Or with specific focus:
 
 ## Steps
 
+### Step 0: Scope Gate (mandatory — do not skip)
+
+Recon is the first thing that touches the target, so authorization is enforced **here**, before a single DNS query. Require the scope file from `/scope`:
+
+```bash
+TARGET="$1"
+if [ ! -f "targets/$TARGET/SCOPE.md" ] || ! grep -qi '^authorized: *YES' "targets/$TARGET/SCOPE.md"; then
+  echo "[STOP] No authorized scope for $TARGET. Run /scope $TARGET first."
+  echo "        Enumerating a target with no program/engagement is unauthorized access — not recon."
+  exit 1
+fi
+# load the gate (in_scope); discovered hosts are filtered through it before any probe
+source <(sed -n '/^in_scope() {/,/^}/p' ~/.claude/plugins/*/bugbounty-arsenal/commands/scope.md 2>/dev/null) || true
+echo "[+] Scope confirmed for $TARGET — enumerating in-scope assets only."
+```
+
+Every host discovered below is run through `in_scope` before it is probed; out-of-scope hosts are dropped (and surface on the Kill list in the master map), never requested.
+
 ### Step 1: Subdomain Enumeration
 
 ```bash

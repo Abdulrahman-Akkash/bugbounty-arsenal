@@ -36,10 +36,11 @@ That's it — the 14 commands and 348 skills are now available everywhere you ru
 
 ## What's inside
 
-### Commands (14)
+### Commands (15)
 
 | Command | What it does |
 |---|---|
+| `/scope` | **Run this first.** Authorization pre-flight — confirms the target is in an authorized program/engagement, records the in-scope allowlist + prohibited techniques to `targets/<target>/SCOPE.md`, and gates every later request. No scope, no testing. |
 | `/recon` | **The master.** Maps the whole attack surface (subdomains → live hosts → crawl → `gf` classify → nuclei → JS secrets → takeover → DNS/TLS → per-host fingerprint) and consolidates it into one ranked map: `recon/<target>/ATTACK_SURFACE.md` with a per-endpoint **Hunt Plan**. |
 | `/hunt` | Executes the master map's Hunt Plan top-down. Two-track dispatcher — Red Team vs WAPT — loads the `hunt-*` skill each P1 item names. |
 | `/surface` | View / refresh the master map's Hunt Plan (re-runs `recon-ranker` over cached recon + memory). P1 / P2 / Kill list. |
@@ -122,9 +123,11 @@ Not bundled (its paths are machine-specific). For binary/mobile/firmware targets
 
 ---
 
-## Known gap: `/scope`
+## Authorization — read this
 
-`/hunt` references a `/scope` pre-flight ("before any HTTP touch") that isn't included as a standalone command in this pack. Until it's added, do your scope/authorization check manually before testing. (Open an issue or PR if you want it scaffolded.)
+This is offensive tooling. It is legal to use **only** against targets you are authorized to test: assets explicitly in-scope on a bug-bounty program you're enrolled in, or covered by a signed engagement/SOW. "It's bug bounty" is not authorization — the program's published scope is. Unauthorized testing violates the CFAA, the Computer Misuse Act, and equivalents regardless of intent.
+
+`/scope` enforces this: it refuses to proceed without a named program/engagement and writes an allowlist that `/recon`, `/hunt`, and `/autopilot` check before every request. Start every target with `/scope target.com`.
 
 ---
 
@@ -135,7 +138,7 @@ bugbounty-arsenal/
 ├── .claude-plugin/
 │   ├── plugin.json         # plugin manifest
 │   └── marketplace.json    # marketplace entry (source: "./")
-├── commands/               # 14 slash commands
+├── commands/               # 15 slash commands (start with /scope)
 ├── agents/
 │   └── recon-ranker.md     # builds the master map (ATTACK_SURFACE.md)
 ├── skills/                 # 348 offensive skills (each a dir with SKILL.md)
