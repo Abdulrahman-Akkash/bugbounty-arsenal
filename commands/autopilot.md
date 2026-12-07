@@ -51,9 +51,9 @@ without losing findings.
 Runs the full hunt cycle without stopping for approval at each step:
 
 ```
-1. SCOPE     Load and confirm program scope
-2. RECON     Run recon (or use cached if < 7 days old)
-3. RANK      Prioritize attack surface (recon-ranker agent)
+1. SCOPE     /scope confirms authorization + writes the grep allow/deny patterns
+2. RECON     /recon enumerates, grep-filters hosts to in-scope, builds ATTACK_SURFACE.md
+3. RANK      recon-ranker ranks the Hunt Plan (P1/P2/Kill) inside the map
 4. HUNT      Test P1 endpoints systematically
 5. VALIDATE  7-Question Gate on findings
 6. REPORT    Draft reports for validated findings
@@ -62,7 +62,7 @@ Runs the full hunt cycle without stopping for approval at each step:
 
 ## Safety Guarantees
 
-- **Every URL** is checked against the scope allowlist before any request
+- **Scope enforced upstream** — step 1 aborts unless `targets/<target>/SCOPE.md` says `authorized: YES`, and `/recon` runs `grep -E -f` over the host list against the allow/deny patterns, so only in-scope hosts reach `live-hosts.txt` / the Hunt Plan and get tested (out-of-scope → Kill list, never probed)
 - **Every request** is logged to `hunt-memory/audit.jsonl`
 - **Reports are NEVER auto-submitted** — always requires explicit approval
 - **PUT/DELETE/PATCH** require human approval in --yolo mode (safe methods only)

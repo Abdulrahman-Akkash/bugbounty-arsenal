@@ -1,7 +1,7 @@
 {
   "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
   "name": "bugbounty-arsenal",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Offensive bug-bounty & web/app/cloud pentest toolkit for Claude Code. Authorized testing only: /scope gates every target to an in-scope allowlist. Recon is the master: /recon maps the whole attack surface into one ranked map (ATTACK_SURFACE.md) with a per-endpoint Hunt Plan that /hunt executes. 15 workflow commands, the recon-ranker agent, a recon pipeline script, and 348 offensive skills spanning OWASP web, API, mobile, cloud, Active Directory, web3, and recon/OSINT.",
   "author": {
     "name": "Abdulrahman Akkash"

@@ -27,7 +27,7 @@ before dispatching, read the master map `recon/<target>/ATTACK_SURFACE.md` — i
 - **map exists** → load its **Hunt Plan**. the P1 list already names, per endpoint, the signal, the `hunt-*` skill, and the first move. hunt it **top-down** (P1 before P2, skip the Kill list). the map's host/tech matrix is your fingerprint — hunt-dispatch refines it, it does not start from zero.
 - **map missing** → run `/recon <target>` first (or `/surface <target>` if raw recon data exists but the map was never built). do not hunt a target with no map; that is the untargeted hunting this workflow exists to avoid.
 
-the master map is authoritative for *where* to hunt. the mode dispatcher below decides *how* (red team vs WAPT); the skills decide the probes.
+scope is already handled: every host in the map comes from `/recon`'s `grep -E -f` filtered `live-hosts.txt`, so the Hunt Plan is in-scope by construction (`/scope` is the authorization pre-flight; out-of-scope assets sit on the Kill list, never in P1/P2). the master map is authoritative for *where* to hunt. the mode dispatcher below decides *how* (red team vs WAPT); the skills decide the probes.
 
 ## step 1 — mode dispatcher
 
