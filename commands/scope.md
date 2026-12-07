@@ -45,19 +45,18 @@ Write a human-readable `targets/<target>/SCOPE.md` **and** machine allow/deny li
 TARGET="$1"
 mkdir -p "targets/$TARGET"
 
-# allowlist — one host or wildcard pattern per line (shell glob form)
+# allowlist — grep -E patterns, one per line. `(^|\.)target\.com$` matches the apex
+# and every subdomain. Edit to match the program's in-scope assets.
 cat > "targets/$TARGET/scope-allow.txt" <<'EOF'
-# in-scope assets (edit to match the program)
-target.com
-*.target.com
-api.target.com
+# in-scope (grep -E regex; lines starting with # are ignored)
+(^|\.)target\.com$
 EOF
 
-# denylist — explicit out-of-scope, checked first
+# denylist — grep -E patterns for explicit out-of-scope; applied after the allowlist
 cat > "targets/$TARGET/scope-deny.txt" <<'EOF'
-# out-of-scope / excluded
-*.corp.target.com
-blog.target.com
+# out-of-scope (grep -E regex)
+(^|\.)corp\.target\.com$
+^blog\.target\.com$
 EOF
 
 cat > "targets/$TARGET/SCOPE.md" <<EOF
@@ -81,27 +80,24 @@ EOF
 echo "[+] Scope gate written -> targets/$TARGET/SCOPE.md"
 ```
 
-## Step 4 — the gate function
+## Step 4 — how the gate is enforced (tools, not a script)
 
-Every command that touches a host sources this. Deny wins over allow; unmatched hosts are **out of scope by default**.
+No bespoke program. `grep` and the recon tools' own flags enforce scope straight from the files above — deny applied after allow:
 
 ```bash
-in_scope() {   # usage: in_scope api.target.com
-  h="$1"; T="${TARGET:?run /scope first}"
-  [ -f "targets/$T/scope-allow.txt" ] || { echo "NO SCOPE FILE — run /scope $T"; return 2; }
-  # deny first
-  while read -r p; do case "$p" in ''|'#'*) continue;; esac; case "$h" in $p) return 1;; esac; done < "targets/$T/scope-deny.txt" 2>/dev/null
-  # then allow
-  while read -r p; do case "$p" in ''|'#'*) continue;; esac; case "$h" in $p) return 0;; esac; done < "targets/$T/scope-allow.txt"
-  return 1   # default: out of scope
-}
-# example: in_scope "$host" && curl ... "$host" || echo "SKIP (out of scope): $host"
+# filter any host list to in-scope
+grep -E -f targets/$TARGET/scope-allow.txt hosts.txt \
+  | grep -E -v -f targets/$TARGET/scope-deny.txt
 ```
+
+- `/recon` applies exactly this to the subdomain list in Step 1, so `live-hosts.txt` is in-scope by construction and everything downstream inherits it.
+- Crawlers/scanners stay in bounds with their native flags: katana `-fs rdn` (or `-cs <regex>` / `-cos <regex>`), gau `--subs`, subfinder `-d`.
+- Guard a one-off request inline: `grep -qE -f targets/$TARGET/scope-allow.txt <<<"$host" && curl ... "$host" || echo "SKIP: $host"`.
 
 ## Contract with the rest of the arsenal
 
-- `/recon` runs its **Step 0 scope gate** — refuses to enumerate/probe unless `targets/<target>/SCOPE.md` exists with `authorized: YES`, and filters discovered hosts through `in_scope` before any request.
-- `/hunt` and `/autopilot` check `in_scope` before every HTTP touch; out-of-scope hosts go to the Kill list, never tested.
+- `/recon` Step 0 refuses to run unless `targets/<target>/SCOPE.md` says `authorized: YES`, then `grep -E -f` filters the subdomain list so out-of-scope hosts never reach httpx / nuclei.
+- `/hunt` and `/autopilot` test only what is in `live-hosts.txt` / the master map's Hunt Plan — already scope-filtered. Out-of-scope assets sit on the Kill list, never probed.
 - If scope is unknown mid-session, testing pauses here — it does not "try anyway."
 
 ## Privacy

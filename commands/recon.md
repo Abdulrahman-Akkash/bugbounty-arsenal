@@ -48,17 +48,16 @@ Recon is the first thing that touches the target, so authorization is enforced *
 
 ```bash
 TARGET="$1"
-if [ ! -f "targets/$TARGET/SCOPE.md" ] || ! grep -qi '^authorized: *YES' "targets/$TARGET/SCOPE.md"; then
+# authorization guard — one grep, no custom tooling. /scope must have marked this target authorized.
+if ! grep -qi '^authorized:[[:space:]]*YES' "targets/$TARGET/SCOPE.md" 2>/dev/null; then
   echo "[STOP] No authorized scope for $TARGET. Run /scope $TARGET first."
   echo "        Enumerating a target with no program/engagement is unauthorized access — not recon."
   exit 1
 fi
-# load the gate (in_scope); discovered hosts are filtered through it before any probe
-source <(sed -n '/^in_scope() {/,/^}/p' ~/.claude/plugins/*/bugbounty-arsenal/commands/scope.md 2>/dev/null) || true
 echo "[+] Scope confirmed for $TARGET — enumerating in-scope assets only."
 ```
 
-Every host discovered below is run through `in_scope` before it is probed; out-of-scope hosts are dropped (and surface on the Kill list in the master map), never requested.
+Scope is enforced with the recon tools themselves — `grep -E -f` against the allow/deny pattern files `/scope` wrote (Step 1), and each tool's native scope flag (katana `-fs rdn`, gau/subfinder `-d`/`--subs`). No bespoke script. Out-of-scope hosts never make it into `live-hosts.txt`, so nothing downstream probes them.
 
 ### Step 1: Subdomain Enumeration
 
@@ -75,27 +74,31 @@ curl -s "https://dns.projectdiscovery.io/dns/$TARGET/subdomains" \
 subfinder -d $TARGET -silent | anew recon/$TARGET/subdomains.txt
 assetfinder --subs-only $TARGET | anew recon/$TARGET/subdomains.txt
 
-echo "[+] Subdomains: $(wc -l < recon/$TARGET/subdomains.txt)"
+# keep only in-scope assets — plain grep against the patterns /scope wrote (deny wins over allow)
+[ -s targets/$TARGET/scope-allow.txt ] && grep -E -f targets/$TARGET/scope-allow.txt recon/$TARGET/subdomains.txt > recon/$TARGET/.s && mv recon/$TARGET/.s recon/$TARGET/subdomains.txt
+[ -s targets/$TARGET/scope-deny.txt ]  && grep -E -v -f targets/$TARGET/scope-deny.txt  recon/$TARGET/subdomains.txt > recon/$TARGET/.s && mv recon/$TARGET/.s recon/$TARGET/subdomains.txt
+
+echo "[+] In-scope subdomains: $(wc -l < recon/$TARGET/subdomains.txt)"
 ```
 
 ### Step 2: Live Host Discovery
 
 ```bash
-# DNS resolve + HTTP probe with tech detection
+# DNS resolve + HTTP probe with tech detection (subdomains.txt is already scope-filtered)
 cat recon/$TARGET/subdomains.txt \
   | dnsx -silent \
   | httpx -silent -status-code -title -tech-detect \
   | tee recon/$TARGET/live-hosts.txt
 
-echo "[+] Live hosts: $(wc -l < recon/$TARGET/live-hosts.txt)"
+echo "[+] Live hosts (in scope): $(wc -l < recon/$TARGET/live-hosts.txt)"
 ```
 
 ### Step 3: URL Crawl
 
 ```bash
-# Active crawl
+# Active crawl — katana's own scope flag (-fs rdn) keeps the crawl on the target's root domain
 cat recon/$TARGET/live-hosts.txt | awk '{print $1}' \
-  | katana -d 3 -jc -kf all -silent \
+  | katana -d 3 -jc -kf all -fs rdn -silent \
   | anew recon/$TARGET/urls.txt
 
 # Historical URLs
